@@ -16,6 +16,17 @@ Auto Organize+ is a fork of Emby's stock [Auto Organize](https://github.com/Medi
 - **Manual organize untouched**: One-off organizing still works exactly as before
 - **Decimal episode safety**: Episodes like `05.5` are never auto-mapped; neither are files with no matching rule, episode numbers below the first range, or multi-episode files spanning two seasons. They stay in the Activity Log for manual organizing
 
+## Dependencies
+
+### Runtime
+
+- **Emby Server**: Built against `mediabrowser.server.core` `4.8.0.13-beta` targeting `.NET Standard 2.0`. Emby Server already ships `SQLitePCL`, so `Emby.AutoOrganizePlus.dll` requires no separate runtime libraries or system packages.
+
+### Build
+
+- **.NET SDK ≥ 8.0** (CI builds with `8.0.x`)
+- **NuGet packages** (restored automatically during build): `mediabrowser.server.core` (`4.8.0.13-beta`), `SQLitePCL.pretty.core` (`1.2.2`), and `System.Memory` (`4.5.3`)
+
 ## Installation
 
 1. Download `Emby.AutoOrganizePlus-vX.Y.Z.zip` from [GitHub Releases](https://github.com/krakerz/Emby.AutoOrganizePlus/releases)
@@ -28,7 +39,7 @@ Auto Organize+ is a fork of Emby's stock [Auto Organize](https://github.com/Medi
 
 ## Building from source
 
-**Prerequisites**: .NET SDK 8 or newer
+**Prerequisites**: .NET SDK 8.0 or newer (see [Dependencies](#dependencies)).
 
 ```bash
 git clone https://github.com/krakerz/Emby.AutoOrganizePlus.git
@@ -37,11 +48,6 @@ dotnet build Emby.AutoOrganize.sln -c Release
 ```
 
 Output: `Emby.AutoOrganize/bin/Release/netstandard2.0/Emby.AutoOrganizePlus.dll`
-
-GitHub Actions builds every push to `main` and creates a draft release from `CHANGELOG.md`. Preview release notes locally with:
-```bash
-scripts/release-notes.sh VERSION
-```
 
 ## Usage
 
