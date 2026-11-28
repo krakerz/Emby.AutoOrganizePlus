@@ -1,0 +1,32 @@
+name: PR check
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    paths-ignore: [README.md, CHANGELOG.md, LICENSE, INSTALL.txt, .gitignore]
+concurrency:
+  group: pr-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest   # same as the release workflow's Linux job (cache key)
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      # No packages.lock.json, so setup-dotnet's built-in cache can't key on it
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      # The project has no test project or lint config
+      - name: Build
+        run: dotnet build Emby.AutoOrganize.sln -c Release
