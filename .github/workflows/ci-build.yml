@@ -1,0 +1,91 @@
+name: CI build
+# Called by pr-check.yml (every PR push) and build.yml (fallback build and cache
+# warm-up on main): one definition, so a PR builds exactly what a release ships.
+on:
+  workflow_call:
+    inputs:
+      save-cache:
+        description: Save the NuGet cache (main only; PRs never save)
+        type: boolean
+        default: false
+      upload:
+        description: Upload the plugin bundle as build-linux-<tree>
+        type: boolean
+        default: true
+      skip-if-cached:
+        description: Probe the NuGet cache key first and skip everything on a hit (cache warm-up)
+        type: boolean
+        default: false
+
+jobs:
+  probe:
+    if: inputs.skip-if-cached
+    runs-on: ubuntu-latest
+    outputs:
+      cache-hit: ${{ steps.cache.outputs.cache-hit }}
+    steps:
+      - uses: actions/checkout@v7
+      # No packages.lock.json, so the marker is the NuGet cache key itself (same
+      # key as the build job below, exact match only)
+      - id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          lookup-only: true
+
+  linux:
+    needs: probe
+    # runs when probe is skipped (normal builds) or missed
+    if: ${{ !cancelled() && needs.probe.outputs.cache-hit != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+
+      # No packages.lock.json, so setup-dotnet's built-in cache can't key on it.
+      # Restore always, save only from main's builds (PRs never write caches).
+      - name: Cache NuGet packages
+        id: nuget
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      # The project has no test project or lint config
+      - name: Build
+        run: dotnet build Emby.AutoOrganize.sln -c Release
+
+      - name: Save NuGet cache
+        if: inputs.save-cache && steps.nuget.outputs.cache-hit != 'true'
+        continue-on-error: true   # a failed cache save never fails the build
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+
+      # Emby already ships SQLitePCL, so the plugin DLL is the whole install.
+      # A tar (zip is made by build.yml's release job); the version is not
+      # needed here, so the tar has a fixed name.
+      - name: Assemble release bundle
+        id: bundle
+        if: inputs.upload
+        run: |
+          dir=Emby.AutoOrganizePlus
+          mkdir -p "dist/$dir"
+          cp Emby.AutoOrganize/bin/Release/netstandard2.0/Emby.AutoOrganizePlus.dll "dist/$dir/"
+          cp INSTALL.txt "dist/$dir/"
+          tar -czf bundle.tar.gz -C dist "$dir"
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+
+      - if: inputs.upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-linux-${{ steps.bundle.outputs.tree }}
+          path: bundle.tar.gz
+          retention-days: 7
+          if-no-files-found: error
